@@ -494,19 +494,7 @@ function switchMode(mode: 'set' | 'climb'): void {
   if (mode === 'climb') {
     state.currentBoulder = null;
     state.selectedBoulderId = null;
-
-    // Clear form fields
-    const nameInput = document.querySelector('#boulder-name') as HTMLInputElement;
-    const gradeInput = document.querySelector('#boulder-grade') as HTMLSelectElement;
-    const descriptionInput = document.querySelector('#boulder-description') as HTMLTextAreaElement;
-    if (nameInput) nameInput.value = '';
-    if (gradeInput) gradeInput.value = '';
-    if (descriptionInput) descriptionInput.value = '';
-
-    // Reset hold type selection
-    currentHoldType = null;
-    updateHoldTypeButtons();
-
+    resetBoulderForm();
     renderHolds();
   }
 
@@ -628,22 +616,7 @@ async function saveCurrentBoulder(): Promise<void> {
 
     // Clear current boulder
     state.currentBoulder = null;
-    nameInput.value = '';
-    gradeInput.value = '';
-    descriptionInput.value = '';
-
-    // Reset hold type selection
-    currentHoldType = null;
-    updateHoldTypeButtons();
-
-    // Reset rating
-    currentRating = null;
-    updateRatingStars();
-
-    // Reset tags
-    currentTags.clear();
-    updateTagButtons();
-
+    resetBoulderForm();
     renderHolds();
   } catch (error) {
     alert('Failed to save boulder. Please check your connection and try again.');
@@ -664,27 +637,32 @@ function clearCurrentBoulder(): void {
 
   state.currentBoulder = null;
   state.selectedBoulderId = null;
-  const nameInput = document.querySelector('#boulder-name') as HTMLInputElement;
-  const gradeInput = document.querySelector('#boulder-grade') as HTMLSelectElement;
-  const descriptionInput = document.querySelector('#boulder-description') as HTMLTextAreaElement;
+  resetBoulderForm();
+  renderHolds();
+  renderBoulderList();
+}
+
+/**
+ * Reset the set-boulder form: name, grade, description, hold type, rating
+ * and tags. Shared by save, clear and switching to climb mode so every path
+ * resets the same fields.
+ */
+function resetBoulderForm(): void {
+  const nameInput = document.querySelector('#boulder-name') as HTMLInputElement | null;
+  const gradeInput = document.querySelector('#boulder-grade') as HTMLSelectElement | null;
+  const descriptionInput = document.querySelector('#boulder-description') as HTMLTextAreaElement | null;
   if (nameInput) nameInput.value = '';
   if (gradeInput) gradeInput.value = '';
   if (descriptionInput) descriptionInput.value = '';
 
-  // Reset hold type selection
   currentHoldType = null;
   updateHoldTypeButtons();
 
-  // Reset rating
   currentRating = null;
   updateRatingStars();
 
-  // Reset tags
   currentTags.clear();
   updateTagButtons();
-
-  renderHolds();
-  renderBoulderList();
 }
 
 /**
