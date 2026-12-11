@@ -992,28 +992,20 @@ async function toggleBoulderLock(boulderId: string): Promise<void> {
   }
 
   const boulder = state.boulders.find(b => b.id === boulderId);
-  if (!boulder) return;
+  if (!boulder || !activeBoard) return;
 
-  if (!activeBoard) return;
+  const wasLocked = !!boulder.isLocked;
+  boulder.isLocked = !wasLocked;
+  // Redraw right away instead of waiting for the Firestore snapshot
+  renderBoulderList();
 
-  // If locking, no password needed
-  if (!boulder.isLocked) {
-    boulder.isLocked = true;
-    try {
-      await saveBoulder(activeBoard.id, boulder);
-    } catch (error) {
-      alert('Failed to lock boulder. Please check your connection.');
-      console.error(error);
-    }
-    return;
-  }
-
-  // Unlock the boulder
-  boulder.isLocked = false;
   try {
     await saveBoulder(activeBoard.id, boulder);
   } catch (error) {
-    alert('Failed to unlock boulder. Please check your connection.');
+    // Save failed: put the old state back on screen
+    boulder.isLocked = wasLocked;
+    renderBoulderList();
+    alert(`Failed to ${wasLocked ? 'unlock' : 'lock'} boulder. Please check your connection.`);
     console.error(error);
   }
 }
