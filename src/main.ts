@@ -19,6 +19,7 @@ import { auth, googleProvider } from './firebase';
 import { signInWithPopup, signOut, onAuthStateChanged, type User } from 'firebase/auth';
 import { openRecalibrationModal } from './calibrationUI';
 import { openClimbersModal } from './climbersUI';
+import { openAllHoldsModal } from './allHoldsUI';
 import { escapeHtml } from './utils';
 
 // ============================================================================
@@ -232,6 +233,12 @@ function renderHTML(): void {
                   <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                 </svg>
               </button>
+              <button id="btn-all-holds" class="p-0.5 text-sky-300 hover:text-sky-200 active:text-sky-100" title="Show all marked holds">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+              </button>
               ` : ''}
             </h2>
           </div>
@@ -433,6 +440,8 @@ function fitPanzoom(focusHolds?: Hold[]): void {
 const mobileQuery = window.matchMedia('(max-width: 767px)');
 /** Whether we pushed a history entry for the open viewer (so Back closes it) */
 let viewerHistoryEntry = false;
+/** Unique id of that entry, to recognise it (and not a stale one) on popstate */
+let viewerHistoryToken = '';
 /** Layout the panzoom was last fitted for, to refit only when it changes */
 let lastViewerLayout = '';
 
@@ -466,7 +475,8 @@ function syncViewer(): void {
 
   // Back button / gesture closes the viewer on mobile
   if (open && mobile && !viewerHistoryEntry) {
-    history.pushState({ spraywallViewer: true }, '');
+    viewerHistoryToken = `${Date.now()}-${Math.random()}`;
+    history.pushState({ spraywallViewer: viewerHistoryToken }, '');
     viewerHistoryEntry = true;
   } else if (!open && viewerHistoryEntry) {
     // Closed by the app (✕, mode switch, …): drop our history entry too.
@@ -489,6 +499,9 @@ function syncViewer(): void {
 
 window.addEventListener('popstate', () => {
   if (!viewerHistoryEntry) return;
+  // Landed back on the viewer's own entry (e.g. closing a window opened on
+  // top of it): the viewer stays open
+  if (history.state?.spraywallViewer === viewerHistoryToken) return;
   // User pressed Back while the viewer was open
   viewerHistoryEntry = false;
   state.selectedBoulderId = null;
@@ -1414,6 +1427,17 @@ function setupEventListeners(): void {
 
   // Clear button
   document.querySelector('#btn-clear')?.addEventListener('click', clearCurrentBoulder);
+
+  // All marked holds window (admin only — element only rendered for admin)
+  document.querySelector('#btn-all-holds')?.addEventListener('click', () => {
+    if (!isAdmin()) return;
+    if (!activeBoard) {
+      alert('Wait for the board to load first.');
+      return;
+    }
+    closeTicklistPopover();
+    openAllHoldsModal(activeBoard, state.boulders);
+  });
 
   // Recalibrate button (admin only — element only rendered for admin)
   document.querySelector('#btn-climbers')?.addEventListener('click', () => {

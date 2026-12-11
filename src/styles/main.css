@@ -3,7 +3,8 @@
 @tailwind utilities;
 
 /* Custom styles for the spraywall tracker */
-#holds-overlay {
+#holds-overlay,
+.holds-overlay {
   container-type: inline-size;
 }
 
