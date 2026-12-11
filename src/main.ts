@@ -117,9 +117,9 @@ function createNewBoulder(name: string, grade?: string, description?: string): B
 function renderHTML(): void {
   const app = document.querySelector('#app')!;
   app.innerHTML = `
-    <div class="flex flex-col md:flex-row h-screen bg-gray-900 text-white">
+    <div id="app-root" class="flex flex-col md:flex-row h-screen bg-gray-900 text-white" data-mode="${state.mode}" data-viewer="closed">
       <!-- Sidebar -->
-      <div class="w-full md:w-80 bg-gray-800 p-4 flex flex-col overflow-y-auto max-h-[40vh] md:max-h-none">
+      <div class="app-sidebar w-full md:w-80 bg-gray-800 p-4 flex flex-col overflow-y-auto max-h-[40vh] md:max-h-none">
         <div class="mb-3">
           <h1 class="text-xl md:text-2xl font-bold mb-1">The Spraywall Cellar</h1>
           <p class="text-xs md:text-sm text-gray-400">Set boulders. Chalk the fuck up. Send it.</p>
@@ -262,9 +262,21 @@ function renderHTML(): void {
       </div>
 
       <!-- Main Content -->
-      <div class="flex-1 bg-gray-950 p-2 md:p-3">
+      <div class="app-main flex-1 min-h-0 flex flex-col bg-gray-950 p-2 md:p-3">
+        <!-- Mobile climb-mode viewer header (only shown by CSS on small screens) -->
+        <div id="viewer-header" class="hidden items-center gap-3 pb-2">
+          <div class="flex-1 min-w-0">
+            <h3 id="viewer-name" class="font-medium text-base truncate"></h3>
+            <p id="viewer-meta" class="text-sm text-gray-300"></p>
+          </div>
+          <button id="viewer-close" class="p-2 -m-1 text-gray-300 hover:text-white active:text-gray-400" title="Back to boulders" aria-label="Back to boulders">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
         <!-- Frame -->
-        <div class="h-full border-4 border-gray-700 rounded-lg shadow-2xl overflow-hidden relative" style="box-shadow: inset 0 0 20px rgba(0,0,0,0.5);">
+        <div class="flex-1 min-h-0 border-4 border-gray-700 rounded-lg shadow-2xl overflow-hidden relative" style="box-shadow: inset 0 0 20px rgba(0,0,0,0.5);">
         <!-- Spraywall Image Container -->
           <div id="panzoom-container" class="spraywall-container h-full w-full flex items-center justify-center">
             <div style="position: relative; display: inline-block;">
@@ -303,32 +315,24 @@ function initializePanzoom(): void {
   const initPanzoom = () => {
     // Get the frame element (parent of the panzoom container)
     const frame = container.parentElement!;
-    const frameWidth = frame.clientWidth;
-    const frameHeight = frame.clientHeight;
-    // Use rendered (CSS) dimensions, not naturalWidth/Height — the image is laid out by
-    // `.spraywall-image { max-width: 100% }`, so its rendered size is what panzoom transforms.
-    const imgWidth = img.clientWidth || img.naturalWidth;
-    const imgHeight = img.clientHeight || img.naturalHeight;
-
-    // Calculate scale to fit and fill the frame
-    const scaleX = frameWidth / imgWidth;
-    const scaleY = frameHeight / imgHeight;
-    const fitScale = Math.min(scaleX, scaleY); // Fits entirely in frame
-    const fillScale = Math.max(scaleX, scaleY); // Fills frame completely
-
-    const startScale = fillScale; // Start at fill scale so the image fills the frame (slight crop on one axis)
 
     panzoomInstance = Panzoom(container, {
       maxScale: 5,
-      minScale: fitScale * 0.9, // Allow zooming out slightly
       cursor: 'grab',
       canvas: true,
       step: 0.1, // Smaller steps for smoother, less aggressive zooming
     });
 
-    // Set initial zoom and center it
-    panzoomInstance.zoom(startScale, { animate: false });
-    panzoomInstance.pan(0, 0, { animate: false });
+    // Set initial zoom and center it. Forcing a viewer re-sync makes it fit
+    // for the current layout (including framing the open boulder's holds on
+    // mobile). If the frame is hidden right now (mobile climb mode with no
+    // boulder open), the fit is a no-op and happens once the frame is shown.
+    // Deferred with setTimeout because Panzoom itself defers an initial
+    // pan(startX, startY) the same way, which would otherwise undo our pan.
+    setTimeout(() => {
+      lastViewerLayout = '';
+      syncViewer();
+    });
 
     // Enable zooming with mouse wheel
     frame.addEventListener('wheel', (event) => {
@@ -347,6 +351,154 @@ function initializePanzoom(): void {
 }
 
 /**
+ * Zoom the image to fill its frame and center it. Called on init and whenever
+ * the frame changes size because of the mobile viewer (opening it full-screen,
+ * closing it, switching modes). No-op while the frame is hidden.
+ *
+ * With `focusHolds`, frame those holds instead: zoom so they all fit (never
+ * further out than the whole image, never further in than "fill") and center
+ * on them. Used by the mobile viewer, where "fill" on a tall phone screen
+ * would crop away most of the wall's width.
+ */
+function fitPanzoom(focusHolds?: Hold[]): void {
+  const container = document.querySelector('#panzoom-container') as HTMLElement | null;
+  const img = document.querySelector('#spraywall-img') as HTMLImageElement | null;
+  if (!panzoomInstance || !container || !img) return;
+
+  const frame = container.parentElement!;
+  const frameWidth = frame.clientWidth;
+  const frameHeight = frame.clientHeight;
+  // Use rendered (CSS) dimensions, not naturalWidth/Height — the image is laid out by
+  // `.spraywall-image { max-width: 100% }`, so its rendered size is what panzoom transforms.
+  const imgWidth = img.clientWidth || img.naturalWidth;
+  const imgHeight = img.clientHeight || img.naturalHeight;
+  if (!frameWidth || !frameHeight || !imgWidth || !imgHeight) return;
+
+  // Calculate scale to fit and fill the frame
+  const scaleX = frameWidth / imgWidth;
+  const scaleY = frameHeight / imgHeight;
+  const fitScale = Math.min(scaleX, scaleY); // Fits entirely in frame
+  const fillScale = Math.max(scaleX, scaleY); // Fills frame completely
+
+  panzoomInstance.setOptions({ minScale: fitScale * 0.9 }); // Allow zooming out slightly
+
+  if (focusHolds && focusHolds.length > 0) {
+    // Bounding box of the holds in image percentages, padded by about one
+    // marker width (markers are 3.8% of the image width) on each side.
+    const pad = 4;
+    const xs = focusHolds.map((h) => h.x);
+    const ys = focusHolds.map((h) => h.y);
+    const minX = Math.max(0, Math.min(...xs) - pad);
+    const maxX = Math.min(100, Math.max(...xs) + pad);
+    const minY = Math.max(0, Math.min(...ys) - pad);
+    const maxY = Math.min(100, Math.max(...ys) + pad);
+    const boxWidth = ((maxX - minX) / 100) * imgWidth;
+    const boxHeight = ((maxY - minY) / 100) * imgHeight;
+
+    const scale = Math.min(
+      fillScale,
+      Math.max(fitScale, Math.min(frameWidth / boxWidth, frameHeight / boxHeight)),
+    );
+    // The image is centered in the panzoom element, which scales around its
+    // center, so translating by minus the box center (relative to the image
+    // center, in unscaled pixels) puts the box in the middle of the frame.
+    // Clamp so we never pan past the image edge: if the image is smaller than
+    // the frame on an axis, keep it centered on that axis instead.
+    const clampOffset = (offset: number, imageSize: number, frameSize: number) => {
+      const slack = Math.max(0, (imageSize - frameSize / scale) / 2);
+      return Math.max(-slack, Math.min(slack, offset));
+    };
+    const centerX = clampOffset((((minX + maxX) / 2 - 50) / 100) * imgWidth, imgWidth, frameWidth);
+    const centerY = clampOffset((((minY + maxY) / 2 - 50) / 100) * imgHeight, imgHeight, frameHeight);
+    panzoomInstance.zoom(scale, { animate: false });
+    panzoomInstance.pan(-centerX, -centerY, { animate: false });
+    return;
+  }
+
+  // Start at fill scale so the image fills the frame (slight crop on one axis)
+  panzoomInstance.zoom(fillScale, { animate: false });
+  panzoomInstance.pan(0, 0, { animate: false });
+}
+
+// ============================================================================
+// Mobile climb-mode viewer
+// ============================================================================
+// On small screens in climb mode the boulder list takes the whole screen and
+// the wall image opens full-screen only when a boulder is selected. The layout
+// itself is pure CSS (see main.css, keyed on #app-root's data-mode and
+// data-viewer); this keeps those attributes, the header, the panzoom fit and
+// the browser history in sync with the selection.
+
+/** Same cut-off as Tailwind's `md` breakpoint used by the rest of the layout */
+const mobileQuery = window.matchMedia('(max-width: 767px)');
+/** Whether we pushed a history entry for the open viewer (so Back closes it) */
+let viewerHistoryEntry = false;
+/** Layout the panzoom was last fitted for, to refit only when it changes */
+let lastViewerLayout = '';
+
+function syncViewer(): void {
+  const root = document.querySelector('#app-root') as HTMLElement | null;
+  if (!root) return;
+
+  const selected = state.mode === 'climb'
+    ? state.boulders.find((b) => b.id === state.selectedBoulderId)
+    : undefined;
+  const open = !!selected;
+
+  root.dataset.mode = state.mode;
+  root.dataset.viewer = open ? 'open' : 'closed';
+
+  const nameEl = document.querySelector('#viewer-name');
+  const metaEl = document.querySelector('#viewer-meta');
+  if (nameEl) nameEl.textContent = selected?.name ?? '';
+  if (metaEl) {
+    metaEl.innerHTML = selected
+      ? [
+          selected.grade ? escapeHtml(selected.grade) : '',
+          selected.rating
+            ? `<span class="text-amber-400">${'★'.repeat(selected.rating)}</span><span class="text-gray-600">${'★'.repeat(3 - selected.rating)}</span>`
+            : '',
+        ].filter(Boolean).join(' ')
+      : '';
+  }
+
+  const mobile = mobileQuery.matches;
+
+  // Back button / gesture closes the viewer on mobile
+  if (open && mobile && !viewerHistoryEntry) {
+    history.pushState({ spraywallViewer: true }, '');
+    viewerHistoryEntry = true;
+  } else if (!open && viewerHistoryEntry) {
+    // Closed by the app (✕, mode switch, …): drop our history entry too.
+    // The flag is cleared first so the resulting popstate is ignored.
+    viewerHistoryEntry = false;
+    history.back();
+  }
+
+  // On mobile the frame size depends on mode + viewer state; refit after layout
+  const layout = mobile ? `${state.mode}:${open}` : 'desktop';
+  // (On desktop the frame never changes with mode/selection, so the user's
+  // zoom is kept.)
+  if (layout !== lastViewerLayout) {
+    lastViewerLayout = layout;
+    // Viewer just opened on mobile: frame this boulder's holds
+    const focus = mobile && open ? selected.holds : undefined;
+    requestAnimationFrame(() => fitPanzoom(focus));
+  }
+}
+
+window.addEventListener('popstate', () => {
+  if (!viewerHistoryEntry) return;
+  // User pressed Back while the viewer was open
+  viewerHistoryEntry = false;
+  state.selectedBoulderId = null;
+  renderBoulderList();
+  renderHolds();
+});
+
+mobileQuery.addEventListener('change', () => syncViewer());
+
+/**
  * Get panzoom instance (for event listeners)
  */
 function getPanzoomInstance(): PanzoomObject | null {
@@ -361,6 +513,7 @@ function getPanzoomInstance(): PanzoomObject | null {
  * Render holds on the image
  */
 function renderHolds(): void {
+  syncViewer();
   const overlay = document.querySelector('#holds-overlay') as HTMLElement;
   if (!overlay) return;
 
@@ -469,6 +622,7 @@ function updateModeUI(): void {
   const climbModeContent = document.querySelector('#climb-mode-content') as HTMLElement;
 
   if (!setModeBtn || !climbModeBtn || !setModeContent || !climbModeContent) return;
+  syncViewer();
 
   // disabled: utilities have to be on the className we set here, otherwise
   // they get clobbered by the rewrite below.
@@ -669,6 +823,7 @@ function resetBoulderForm(): void {
  * Render the list of saved boulders
  */
 function renderBoulderList(): void {
+  syncViewer();
   const listContainer = document.querySelector('#boulder-list') as HTMLElement;
   const countEl = document.querySelector('#boulder-count');
 
@@ -1149,6 +1304,13 @@ function setupEventListeners(): void {
   // Mode switcher buttons
   document.querySelector('#mode-set')?.addEventListener('click', () => {
     switchMode('set');
+  });
+
+  // Mobile viewer close button: deselect, which closes the viewer
+  document.querySelector('#viewer-close')?.addEventListener('click', () => {
+    state.selectedBoulderId = null;
+    renderBoulderList();
+    renderHolds();
   });
 
   document.querySelector('#mode-climb')?.addEventListener('click', () => {

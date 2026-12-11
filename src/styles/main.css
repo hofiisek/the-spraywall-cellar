@@ -50,3 +50,35 @@
   max-width: 100%;
   height: auto;
 }
+
+/* Mobile climb mode: the boulder list takes the whole screen and the wall
+   image opens full-screen only when a boulder is selected. #app-root's
+   data-mode / data-viewer attributes are kept in sync by syncViewer() in
+   main.ts. Same cut-off as Tailwind's `md` breakpoint. */
+@media (max-width: 767px) {
+  /* h-screen (100vh) is taller than the visible area on mobile browsers with
+     a collapsing toolbar; dvh is the actually visible height where supported */
+  #app-root {
+    height: 100dvh;
+  }
+
+  #app-root[data-mode="climb"] .app-sidebar {
+    max-height: none;
+    flex: 1 1 auto;
+    min-height: 0; /* scroll inside the sidebar, not the page */
+  }
+
+  #app-root[data-mode="climb"][data-viewer="closed"] .app-main {
+    display: none;
+  }
+
+  #app-root[data-mode="climb"][data-viewer="open"] .app-main {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+  }
+
+  #app-root[data-mode="climb"][data-viewer="open"] #viewer-header {
+    display: flex;
+  }
+}
