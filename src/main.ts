@@ -124,7 +124,7 @@ function renderHTML(): void {
           <h1 class="text-xl md:text-2xl font-bold mb-1">The Spraywall Cellar</h1>
           <p class="text-xs md:text-sm text-gray-400">Set boulders. Chalk the fuck up. Send it.</p>
         </div>
-        ${currentUser ? `<p class="text-xs text-gray-500 mb-3">Logged in as: ${currentUser.email}</p>` : `<p class="text-xs text-yellow-500 mb-3">⚠️ Login to create/edit/delete boulders</p>`}
+        ${currentUser ? `<p class="text-xs text-gray-500 mb-3">Logged in as: ${escapeHtml(currentUser.email ?? '')}</p>` : `<p class="text-xs text-yellow-500 mb-3">⚠️ Login to create/edit/delete boulders</p>`}
 
         <!-- Mode Switcher -->
         <div class="flex gap-2 mb-4 md:mb-6 p-1 bg-gray-700 rounded-lg">
