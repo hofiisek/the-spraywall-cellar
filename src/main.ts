@@ -61,7 +61,7 @@ function isViewingLatest(): boolean {
   return !!activeBoard && activeBoard.id === latestBoardId;
 }
 
-const AVAILABLE_TAGS = ['Crimps', 'Slopers', 'Pinches', 'Underclings', 'Pockets', 'Dyno', 'Technical'];
+const AVAILABLE_TAGS = ['Jugs', 'Crimps', 'Slopers', 'Pinches', 'Underclings', 'Pockets', 'Dyno', 'Technical', 'Morpho'];
 const GRADES = [
   '5a', '5a+', '5b', '5b+', '5c', '5c+',
   '6a', '6a+', '6b', '6b+', '6c', '6c+', '6c+/7a',
