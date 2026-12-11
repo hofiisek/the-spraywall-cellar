@@ -3,6 +3,7 @@ import { db, storage } from './firebase';
 import {
   collection,
   doc,
+  getDoc,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -16,6 +17,7 @@ import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage
 const BOARDS_COLLECTION = 'boards';
 const BOULDERS_SUBCOLLECTION = 'boulders';
 const CLIMBERS_DOC = doc(db, 'config', 'climbers');
+const ADMINS_COLLECTION = 'admins';
 
 // ============================================================================
 // Boards
@@ -178,5 +180,24 @@ export async function saveClimbers(climbers: Climber[]): Promise<void> {
   } catch (error) {
     console.error('Failed to save climbers:', error);
     throw new Error('Failed to save climbers. Check your connection.');
+  }
+}
+
+// ============================================================================
+// Admins (admins/{email}: one document per admin, managed in the Firebase console)
+// ============================================================================
+
+/**
+ * Whether the given verified email has an admin document. Security rules
+ * allow each user to read only their own entry, so the admin list stays
+ * private. This only drives the UI; the rules enforce the actual permissions.
+ */
+export async function fetchIsAdmin(email: string): Promise<boolean> {
+  try {
+    const snap = await getDoc(doc(db, ADMINS_COLLECTION, email));
+    return snap.exists();
+  } catch (error) {
+    console.error('Failed to check admin status:', error);
+    return false;
   }
 }

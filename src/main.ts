@@ -13,14 +13,13 @@ import {
   subscribeToAllBoards,
   subscribeToClimbers,
   setTick,
+  fetchIsAdmin,
 } from './storage';
 import { auth, googleProvider } from './firebase';
 import { signInWithPopup, signOut, onAuthStateChanged, type User } from 'firebase/auth';
 import { openRecalibrationModal } from './calibrationUI';
 import { openClimbersModal } from './climbersUI';
 import { escapeHtml } from './utils';
-
-const ADMIN_EMAIL = 'hofiisek@gmail.com';
 
 // ============================================================================
 // State
@@ -34,6 +33,10 @@ let state: AppState = {
 
 let panzoomInstance: PanzoomObject | null = null;
 let currentUser: User | null = null;
+/** Cached result of the admins/{email} lookup for currentUser; reset on sign-out */
+let currentUserIsAdmin = false;
+/** Bumped on every auth change so a stale admin lookup can't overwrite a newer one */
+let authGeneration = 0;
 let currentHoldType: 'start' | 'feet-only' | 'middle' | 'top' | null = null;
 let currentRating: 1 | 2 | 3 | null = null;
 let currentTags: Set<string> = new Set();
@@ -54,7 +57,7 @@ let openTicklistBoulderId: string | null = null;
 const READ_ONLY_TOOLTIP = 'Historical board is read-only. Switch to the current board to make changes.';
 
 function isAdmin(): boolean {
-  return currentUser?.email === ADMIN_EMAIL;
+  return !!currentUser && currentUserIsAdmin;
 }
 
 function isViewingLatest(): boolean {
@@ -1336,7 +1339,21 @@ async function init(): Promise<void> {
 
   // Set up auth state listener
   onAuthStateChanged(auth, async (user) => {
+    const generation = ++authGeneration;
+    // Track the real auth state right away, but drop the cached admin flag
+    // until the lookup for this user finishes, so nothing admin-only is
+    // available for a signed-out (or different) user, even briefly.
     currentUser = user;
+    currentUserIsAdmin = false;
+
+    let isAdminUser = false;
+    if (user?.email && user.emailVerified) {
+      isAdminUser = await fetchIsAdmin(user.email);
+    }
+    // Another sign-in/out happened while we were waiting: let that one win.
+    if (generation !== authGeneration) return;
+
+    currentUserIsAdmin = isAdminUser;
     // Always show app, regardless of login status
     await showApp();
   });
